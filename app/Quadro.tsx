@@ -5,8 +5,9 @@ import { diasRestantes, FONTES, formatarData, type Certidao, type Fonte } from "
 
 export type Estado =
   | { fase: "buscando" }
+  | { fase: "manual" }
   | { fase: "falhou"; erro: string }
-  | { fase: "pronta"; certidao: Certidao; aviso: string | null; arquivo: { nome: string; blob: Blob } | null };
+  | { fase: "pronta"; certidao: Certidao; aviso: string | null; url: string | null };
 
 interface Props {
   fonte: Fonte;
@@ -22,20 +23,7 @@ function Validade({ data }: { data: string | null }) {
     : dias === 0 ? ["perto", "Vence hoje"]
     : dias <= 15 ? ["perto", dias === 1 ? "Vence amanhã" : `Vence em ${dias} dias`]
     : ["valida", "Válida"];
-  return (
-    <>
-      {formatarData(data)} <span className={`selo ${classe}`}>{texto}</span>
-    </>
-  );
-}
-
-function baixar({ nome, blob }: { nome: string; blob: Blob }) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = nome;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return <>{formatarData(data)} <span className={`selo ${classe}`}>{texto}</span></>;
 }
 
 export default function Quadro({ fonte, estado, aoRepetir }: Props) {
@@ -58,9 +46,16 @@ export default function Quadro({ fonte, estado, aoRepetir }: Props) {
       <p className="orgao">{info.orgao}</p>
 
       {estado.fase === "buscando" && (
-        <p className="andamento" role="status">
-          Consultando o órgão. Pode levar até dois minutos.
-        </p>
+        <p className="andamento" role="status">Consultando o serviço. Isso pode levar até dois minutos.</p>
+      )}
+
+      {estado.fase === "manual" && (
+        <>
+          <p className="andamento">A consulta automática ainda não está disponível para esta fonte. Acesse o portal oficial para informar o CNPJ e emitir a certidão.</p>
+          <div className="acoes">
+            <a className="botao primario" href={info.url} target="_blank" rel="noopener noreferrer">Consultar no site oficial</a>
+          </div>
+        </>
       )}
 
       {estado.fase === "pronta" && (
@@ -72,34 +67,16 @@ export default function Quadro({ fonte, estado, aoRepetir }: Props) {
             </div>
             <div>
               <dt>Validade</dt>
-              <dd>
-                <Validade data={estado.certidao.validade} />
-              </dd>
+              <dd><Validade data={estado.certidao.validade} /></dd>
             </div>
-            {estado.certidao.situacao && (
-              <div>
-                <dt>Situação</dt>
-                <dd>{estado.certidao.situacao}</dd>
-              </div>
-            )}
-            {estado.certidao.razaoSocial && (
-              <div>
-                <dt>Empresa</dt>
-                <dd>{estado.certidao.razaoSocial}</dd>
-              </div>
-            )}
+            {estado.certidao.situacao && <div><dt>Situação</dt><dd>{estado.certidao.situacao}</dd></div>}
+            {estado.certidao.razaoSocial && <div><dt>Empresa</dt><dd>{estado.certidao.razaoSocial}</dd></div>}
           </dl>
           {estado.aviso && <p className="aviso">{estado.aviso}</p>}
           <div className="acoes">
-            {estado.arquivo ? (
-              <button className="botao primario" onClick={() => baixar(estado.arquivo!)}>
-                Baixar certidão
-              </button>
-            ) : (
-              <a className="botao primario" href={info.url} target="_blank" rel="noreferrer">
-                Baixar no site oficial
-              </a>
-            )}
+            <a className="botao primario" href={estado.url ?? info.url} target="_blank" rel="noopener noreferrer">
+              {estado.url ? "Abrir / baixar certidão" : "Abrir portal oficial"}
+            </a>
             {estado.certidao.codigo && (
               <button className="botao" onClick={() => void copiar(estado.certidao.codigo!)}>
                 {copiado ? "Copiado" : "Copiar código"}
@@ -111,12 +88,11 @@ export default function Quadro({ fonte, estado, aoRepetir }: Props) {
 
       {estado.fase === "falhou" && (
         <>
-          <p className="erro" role="alert">
-            {estado.erro}
-          </p>
-          <button className="botao" onClick={aoRepetir}>
-            Tentar de novo
-          </button>
+          <p className="erro" role="alert">{estado.erro}</p>
+          <div className="acoes">
+            <button className="botao" onClick={aoRepetir}>Tentar novamente</button>
+            <a className="botao primario" href={info.url} target="_blank" rel="noopener noreferrer">Consultar no site oficial</a>
+          </div>
         </>
       )}
     </article>
