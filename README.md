@@ -4,10 +4,9 @@ Reúne a certidão federal (Receita/PGFN) e o CRF do FGTS (Caixa) de uma empresa
 
 ## Como funciona
 
-A Receita protege a emissão com hCaptcha e a Caixa bloqueia acessos feitos por servidores. O app não contorna isso. Ele tem dois modos:
+O usuário digita o CNPJ e as duas certidões aparecem na mesma tela. As consultas são feitas pela API paga da Infosimples, empresa privada sem vínculo com os órgãos, porque a Receita usa hCaptcha e a Caixa bloqueia acessos de servidores.
 
-- **Assistido (padrão, sem custo):** o app abre o site oficial, o usuário emite a certidão e traz o PDF. O código e a validade são lidos no navegador; o arquivo não é enviado.
-- **Automático (opcional, pago):** as consultas são feitas pela API da Infosimples, empresa privada sem vínculo com os órgãos. Exige `INFOSIMPLES_TOKEN` e `CODIGO_ACESSO` (veja `.env.example`). Sem as duas variáveis, a rota fica desligada.
+Configure `INFOSIMPLES_TOKEN` e `CODIGO_ACESSO` (veja `.env.example`). Sem as duas variáveis a busca fica desligada.
 
 ## Desenvolvimento
 

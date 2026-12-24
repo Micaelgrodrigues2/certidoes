@@ -4,14 +4,12 @@ import { useRef, useState, type FormEvent } from "react";
 import type { Fonte } from "@/lib/certidao";
 import { cnpjValido, formatarCnpj, limparCnpj } from "@/lib/cnpj";
 import type { Resultado } from "@/lib/infosimples";
-import { lerTexto } from "@/lib/lerCertidao";
-import { textoDoPdf } from "@/lib/pdf";
 import Quadro, { type Estado } from "./Quadro";
 
 const FONTES: Fonte[] = ["receita", "fgts"];
-const INICIAL: Record<Fonte, Estado> = { receita: { fase: "aguardando" }, fgts: { fase: "aguardando" } };
+const INICIAL: Record<Fonte, Estado> = { receita: { fase: "buscando" }, fgts: { fase: "buscando" } };
 
-export default function Busca({ automatico }: { automatico: boolean }) {
+export default function Busca({ configurado }: { configurado: boolean }) {
   const [campo, setCampo] = useState("");
   const [codigoAcesso, setCodigoAcesso] = useState("");
   const [erro, setErro] = useState<string | null>(null);
@@ -32,7 +30,7 @@ export default function Busca({ automatico }: { automatico: boolean }) {
         body: JSON.stringify({ cnpj: alvo, fonte, codigoAcesso }),
       });
       const corpo = await r.json();
-      if (!r.ok) return mudar(id, fonte, { fase: "aguardando", erro: corpo.erro });
+      if (!r.ok) return mudar(id, fonte, { fase: "falhou", erro: corpo.erro });
       const { certidao, arquivo, mensagem } = corpo as Resultado;
       const blob = arquivo && new Blob([Uint8Array.from(atob(arquivo.dados), (c) => c.charCodeAt(0))], { type: arquivo.tipo });
       mudar(id, fonte, {
@@ -42,34 +40,20 @@ export default function Busca({ automatico }: { automatico: boolean }) {
         arquivo: arquivo && blob ? { nome: arquivo.nome, blob } : null,
       });
     } catch {
-      mudar(id, fonte, { fase: "aguardando", erro: "Não consegui falar com o servidor. Tente de novo." });
+      mudar(id, fonte, { fase: "falhou", erro: "Não consegui falar com o servidor. Tente de novo." });
     }
   }
 
   function enviar(e: FormEvent) {
     e.preventDefault();
     if (!cnpjValido(campo)) return setErro("Confira o CNPJ: os dígitos não batem.");
-    if (automatico && !codigoAcesso) return setErro("Digite o código de acesso.");
+    if (!codigoAcesso) return setErro("Digite o código de acesso.");
     const alvo = limparCnpj(campo);
     const id = ++busca.current;
     setErro(null);
     setCnpj(alvo);
     setEstados(INICIAL);
-    if (automatico) FONTES.forEach((f) => void consultar(id, f, alvo));
-  }
-
-  async function receberArquivo(fonte: Fonte, arquivo: File) {
-    if (!cnpj) return;
-    const id = busca.current;
-    mudar(id, fonte, { fase: "lendo" });
-    try {
-      const leitura = lerTexto(await textoDoPdf(arquivo), fonte, cnpj);
-      if (!leitura.ok) return mudar(id, fonte, { fase: "aguardando", erro: leitura.erro });
-      const nome = `${fonte === "receita" ? "certidao-federal" : "crf-fgts"}-${cnpj}.pdf`;
-      mudar(id, fonte, { fase: "pronta", certidao: leitura.certidao, aviso: leitura.aviso, arquivo: { nome, blob: arquivo } });
-    } catch {
-      mudar(id, fonte, { fase: "aguardando", erro: "Não consegui abrir este arquivo. Ele precisa ser um PDF." });
-    }
+    FONTES.forEach((f) => void consultar(id, f, alvo));
   }
 
   return (
@@ -92,18 +76,17 @@ export default function Busca({ automatico }: { automatico: boolean }) {
             aria-describedby={erro ? "erro-busca" : undefined}
           />
         </label>
-        {automatico && (
-          <label className="campo acesso">
-            <span>Código de acesso</span>
-            <input type="password" value={codigoAcesso} onChange={(e) => setCodigoAcesso(e.target.value)} />
-          </label>
-        )}
-        <button className="botao primario">Buscar certidões</button>
+        <label className="campo acesso">
+          <span>Código de acesso</span>
+          <input type="password" value={codigoAcesso} onChange={(e) => setCodigoAcesso(e.target.value)} />
+        </label>
+        <button className="botao primario" disabled={!configurado}>Buscar certidões</button>
         {erro && (
           <p className="erro" id="erro-busca" role="alert">
             {erro}
           </p>
         )}
+        {!configurado && <p className="aviso">A busca ainda não foi ligada: falta cadastrar a chave da API.</p>}
       </form>
 
       {cnpj && (
@@ -114,10 +97,8 @@ export default function Busca({ automatico }: { automatico: boolean }) {
               <Quadro
                 key={`${cnpj}-${f}`}
                 fonte={f}
-                cnpj={cnpj}
                 estado={estados[f]}
-                aoReceber={(a) => void receberArquivo(f, a)}
-                aoRepetir={automatico ? () => void consultar(busca.current, f, cnpj) : undefined}
+                aoRepetir={() => void consultar(busca.current, f, cnpj)}
               />
             ))}
           </div>
