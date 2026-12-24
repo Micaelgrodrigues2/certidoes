@@ -8,6 +8,7 @@ import Quadro, { type Estado } from "./Quadro";
 
 const FONTES: Fonte[] = ["receita", "fgts"];
 const INICIAL: Record<Fonte, Estado> = { receita: { fase: "buscando" }, fgts: { fase: "buscando" } };
+const MANUAL: Record<Fonte, Estado> = { receita: { fase: "manual" }, fgts: { fase: "manual" } };
 
 export default function Busca({ configurado }: { configurado: boolean }) {
   const [campo, setCampo] = useState("");
@@ -15,7 +16,7 @@ export default function Busca({ configurado }: { configurado: boolean }) {
   const [erro, setErro] = useState<string | null>(null);
   const [cnpj, setCnpj] = useState<string | null>(null);
   const [estados, setEstados] = useState(INICIAL);
-  const busca = useRef(0); // descarta respostas de uma busca anterior
+  const busca = useRef(0);
 
   const mudar = (id: number, fonte: Fonte, estado: Estado) => {
     if (id === busca.current) setEstados((e) => ({ ...e, [fonte]: estado }));
@@ -30,15 +31,9 @@ export default function Busca({ configurado }: { configurado: boolean }) {
         body: JSON.stringify({ cnpj: alvo, fonte, codigoAcesso }),
       });
       const corpo = await r.json();
-      if (!r.ok) return mudar(id, fonte, { fase: "falhou", erro: corpo.erro });
-      const { certidao, arquivo, mensagem } = corpo as Resultado;
-      const blob = arquivo && new Blob([Uint8Array.from(atob(arquivo.dados), (c) => c.charCodeAt(0))], { type: arquivo.tipo });
-      mudar(id, fonte, {
-        fase: "pronta",
-        certidao,
-        aviso: mensagem,
-        arquivo: arquivo && blob ? { nome: arquivo.nome, blob } : null,
-      });
+      if (!r.ok) return mudar(id, fonte, { fase: "falhou", erro: corpo.erro || "Não foi possível concluir a consulta." });
+      const { certidao, mensagem, url } = corpo as Resultado;
+      mudar(id, fonte, { fase: "pronta", certidao, aviso: mensagem, url });
     } catch {
       mudar(id, fonte, { fase: "falhou", erro: "Não consegui falar com o servidor. Tente de novo." });
     }
@@ -47,11 +42,15 @@ export default function Busca({ configurado }: { configurado: boolean }) {
   function enviar(e: FormEvent) {
     e.preventDefault();
     if (!cnpjValido(campo)) return setErro("Confira o CNPJ: os dígitos não batem.");
-    if (!codigoAcesso) return setErro("Digite o código de acesso.");
+    if (configurado && !codigoAcesso) return setErro("Digite o código de acesso.");
     const alvo = limparCnpj(campo);
     const id = ++busca.current;
     setErro(null);
     setCnpj(alvo);
+    if (!configurado) {
+      setEstados(MANUAL);
+      return;
+    }
     setEstados(INICIAL);
     FONTES.forEach((f) => void consultar(id, f, alvo));
   }
@@ -60,7 +59,7 @@ export default function Busca({ configurado }: { configurado: boolean }) {
     <main className="pagina">
       <header>
         <h1>Certidões por CNPJ</h1>
-        <p>Certidão federal e certificado do FGTS, com código, validade e arquivo no mesmo lugar.</p>
+        <p>Consulte a certidão federal e o certificado de regularidade do FGTS em um só lugar.</p>
       </header>
 
       <form className="cartao busca" onSubmit={enviar} noValidate>
@@ -76,17 +75,17 @@ export default function Busca({ configurado }: { configurado: boolean }) {
             aria-describedby={erro ? "erro-busca" : undefined}
           />
         </label>
-        <label className="campo acesso">
-          <span>Código de acesso</span>
-          <input type="password" value={codigoAcesso} onChange={(e) => setCodigoAcesso(e.target.value)} />
-        </label>
-        <button className="botao primario" disabled={!configurado}>Buscar certidões</button>
-        {erro && (
-          <p className="erro" id="erro-busca" role="alert">
-            {erro}
-          </p>
+        {configurado && (
+          <label className="campo acesso">
+            <span>Código de acesso</span>
+            <input type="password" value={codigoAcesso} onChange={(e) => setCodigoAcesso(e.target.value)} autoComplete="current-password" />
+          </label>
         )}
-        {!configurado && <p className="aviso">A busca ainda não foi ligada: falta cadastrar a chave da API.</p>}
+        <button className="botao primario">Buscar certidões</button>
+        {erro && <p className="erro" id="erro-busca" role="alert">{erro}</p>}
+        {!configurado && (
+          <p className="aviso">A consulta automática ainda não está configurada. Você poderá abrir os canais oficiais para consultar cada certidão.</p>
+        )}
       </form>
 
       {cnpj && (
